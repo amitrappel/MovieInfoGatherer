@@ -1,8 +1,15 @@
 """Small client for the OMDb API (https://www.omdbapi.com/)."""
 
+import re
+
 import httpx
 
 API_URL = "https://www.omdbapi.com/"
+
+# How many times more IMDb votes a movie needs to be shown instead of the one whose
+# title is exactly what was typed. High enough to keep "Batman" over "The Batman" (x2),
+# low enough to prefer "The Godfather" to an obscure "Godfather" (x274).
+POPULARITY_FACTOR = 10
 
 # OMDb reports "nothing matched" as an error; these are not failures for us.
 # "Too many results." is what a search for a very short title ("Up", "It") returns.
@@ -29,6 +36,30 @@ class OmdbClient:
     def __init__(self, api_key: str, transport: httpx.BaseTransport | None = None):
         self._api_key = api_key
         self._http = httpx.Client(timeout=10, transport=transport)
+
+    def find(self, title: str) -> tuple[dict | None, list[dict]]:
+        """The movie `title` most likely means, in full, and the other movies found.
+
+        OMDb's title lookup insists on the exact title, so "godfather" gives an obscure
+        "Godfather". A much more popular movie that differs only by The/A/An wins.
+        """
+        movie = self.by_title(title)
+        others = self.search(title)
+        namesake = next((m for m in others if _name(m["Title"]) == _name(title)), None)
+
+        if movie is None:
+            if others:
+                movie = self.by_id((namesake or others[0])["imdbID"])
+        elif namesake and namesake["imdbID"] != movie["imdbID"]:
+            popular = self.by_id(namesake["imdbID"])
+            if popular and _votes(popular) >= POPULARITY_FACTOR * max(_votes(movie), 1):
+                if all(other["imdbID"] != movie["imdbID"] for other in others):
+                    others.insert(0, movie)  # keep the exact title within reach
+                movie = popular
+
+        if movie:
+            others = [other for other in others if other["imdbID"] != movie["imdbID"]]
+        return movie, others
 
     def by_title(self, title: str) -> dict | None:
         """Full details of the movie OMDb considers the best match for `title`."""
@@ -65,6 +96,16 @@ class OmdbClient:
         if response.status_code == 401:
             raise OmdbError("limit_reached" if "limit" in error.lower() else "invalid_key")
         raise OmdbError("unavailable")
+
+
+def _name(title: str) -> str:
+    """The title without case, punctuation or a leading The/A/An, for comparing."""
+    title = re.sub(r"^(the|a|an)\s+", "", title.strip().casefold())
+    return re.sub(r"\W+", " ", title).strip()
+
+
+def _votes(movie: dict) -> int:
+    return int(movie.get("imdbVotes", "0").replace(",", ""))
 
 
 def _clean(data: dict) -> dict:

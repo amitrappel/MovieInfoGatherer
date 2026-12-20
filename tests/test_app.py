@@ -78,6 +78,40 @@ def test_partial_title_falls_back_to_first_search_result(browse):
     assert "Nolan" in browse("/?q=batman+beg", omdb).text
 
 
+@pytest.mark.parametrize(
+    ("exact_votes", "popular_votes", "shown"),
+    [
+        ("8,250", "2,262,742", "popular"),
+        ("N/A", "2,262,742", "popular"),
+        ("100", "1,000", "popular"),
+        ("100", "999", "exact"),
+        ("N/A", "N/A", "exact"),
+    ],
+)
+@pytest.mark.parametrize("exact_in_search", [True, False])
+def test_much_more_popular_namesake_is_shown_first(
+    browse, exact_votes, popular_votes, shown, exact_in_search
+):
+    exact = {"Title": "Godfather", "imdbID": "tt13130308", "imdbVotes": exact_votes}
+    popular = {"Title": "The Godfather", "imdbID": "tt0068646", "imdbVotes": popular_votes}
+    sequel = {"Title": "The Godfather Part II", "imdbID": "tt0071562"}
+
+    def omdb(params):
+        if "t" in params:
+            return httpx.Response(200, json={**exact, "Response": "True"})
+        if "s" in params:
+            found = [sequel, popular] + ([exact] if exact_in_search else [])
+            return httpx.Response(200, json={"Response": "True", "Search": found})
+        assert params["i"] == popular["imdbID"]
+        return httpx.Response(200, json={**popular, "Response": "True"})
+
+    page = browse("/?q=godfather", omdb).text
+    main, other = (popular, exact) if shown == "popular" else (exact, popular)
+    assert f'<h1 dir="auto">{main["Title"]}</h1>' in page
+    assert f"/movie/{main['imdbID']}" not in page
+    assert page.count(f"/movie/{other['imdbID']}") == 1  # still reachable, listed once
+
+
 def test_movie_page(browse):
     def omdb(params):
         assert params["i"] == "tt0096895"

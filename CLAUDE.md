@@ -25,7 +25,13 @@ A Flask app that renders on the server, with no JavaScript build step. The brows
 - `app.py` holds `create_app(client=None)`. Without a client it builds one from `.env`; tests pass their own.
 - `templates/index.html` is the only page. It shows one of these states, depending on which variables it gets: `error`, `not_found`, `movie` (with optional `others`), or the home page.
 
-A search (`/?q=`) calls `by_title` for the movie shown in full and `search` for the list below it. If `by_title` finds nothing, the first search result is shown instead.
+A search (`/?q=`) calls `OmdbClient.find`, which picks the movie shown in full and returns the rest for the list below it:
+
+1. Start from the exact title (`by_title`).
+2. Take the first `search` result with the same name, ignoring case, punctuation and a leading The/A/An. It replaces the exact title only if it has at least `POPULARITY_FACTOR` (10) times its IMDb votes. The replaced movie stays in the list.
+3. With no exact title, show that same-name result, or else the first search result.
+
+This was chosen by comparing options on 33 real searches. Ignoring The/A alone shows "The Batman" for "batman", and taking the first search result shows "American Psycho" for "psycho". Any factor from 3 to 250 gave the same results.
 
 An `OmdbError` code is used in three places that must agree: where `omdb.py` raises it, `ERROR_STATUS` in `app.py`, and the `{% if error == ... %}` branches in the template.
 
@@ -33,7 +39,7 @@ An `OmdbError` code is used in three places that must agree: where `omdb.py` rai
 
 - Failures usually arrive as HTTP 200 with `"Response": "False"` and an `Error` text, so check the body, not the status.
 - HTTP 401 means either a bad key or a used-up daily limit. Only the `Error` text tells them apart.
-- Title lookup (`t=`) prefers an exact title: "godfather" returns a 2022 film, not "The Godfather" (1972), which comes first in the search (`s=`) results.
+- Title lookup (`t=`) prefers an exact title: "godfather" returns an obscure 2022 film, not "The Godfather" (1972). `find` exists to correct this.
 - Search (`s=`) answers "Too many results." for very short titles such as "Up". The client treats this as no match, so such movies show without a list of others.
 - Missing values are the string `"N/A"`. `_clean` removes those keys, so the template only checks whether a field exists.
 - Only English titles are known. A Hebrew query that finds nothing gets its own hint.

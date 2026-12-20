@@ -28,15 +28,10 @@ def create_app(client: OmdbClient | None = None) -> Flask:
         if not query:
             return render_template("index.html")
 
-        movie = client.by_title(query)
-        others = client.search(query)
-        if movie is None and others:
-            movie = client.by_id(others[0]["imdbID"])
+        movie, others = client.find(query)
         if movie is None:
             hebrew = re.search(r"[\u0590-\u05ff]", query) is not None
             return render_template("index.html", query=query, not_found=True, hebrew=hebrew), 404
-
-        others = [other for other in others if other["imdbID"] != movie["imdbID"]]
         return render_template("index.html", query=query, movie=movie, others=others)
 
     @app.get("/movie/<imdb_id>")
