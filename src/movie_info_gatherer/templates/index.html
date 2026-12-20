@@ -1,0 +1,127 @@
+{% macro poster(item) %}
+<div class="poster">
+  <span aria-hidden="true">🎬</span>
+  {% if item.Poster %}<img src="{{ item.Poster }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}
+</div>
+{% endmacro %}
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if movie %}{{ movie.Title }} · {% endif %}מידע על סרטים</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <a class="brand" href="{{ url_for('home') }}">מידע על סרטים</a>
+    <form action="{{ url_for('home') }}" role="search">
+      <input type="search" name="q" value="{{ query or '' }}" dir="auto" required
+             aria-label="שם הסרט" placeholder="שם הסרט באנגלית, למשל Inception"
+             {% if not movie %}autofocus{% endif %}>
+      <button>חיפוש</button>
+    </form>
+  </header>
+
+  <main>
+  {% if error %}
+    <section class="notice" role="alert">
+    {% if error == "missing_key" %}
+      <h1>חסר מפתח ל-<bdi>OMDb</bdi></h1>
+      <ol>
+        <li>מוציאים מפתח חינמי באתר <a href="https://www.omdbapi.com/apikey.aspx" dir="ltr">omdbapi.com</a> ומאשרים אותו בקישור שמגיע במייל.</li>
+        <li>מעתיקים את הקובץ <code>.env.example</code> לקובץ בשם <code>.env</code> ומדביקים בו את המפתח.</li>
+        <li>מפעילים את השרת מחדש.</li>
+      </ol>
+    {% elif error == "invalid_key" %}
+      <h1>המפתח של <bdi>OMDb</bdi> לא התקבל</h1>
+      <p>מפתח חדש מתחיל לעבוד רק אחרי לחיצה על קישור האישור שנשלח במייל. אם כבר אישרת אותו, כדאי לבדוק שהוא הועתק במלואו לקובץ <code>.env</code> ולהפעיל את השרת מחדש.</p>
+    {% elif error == "limit_reached" %}
+      <h1>נגמרה מכסת הבקשות היומית</h1>
+      <p>המפתח החינמי של <bdi>OMDb</bdi> מוגבל ל-1,000 בקשות ביום. אפשר לנסות שוב מחר.</p>
+    {% else %}
+      <h1>לא הצלחנו לקבל תשובה מ-<bdi>OMDb</bdi></h1>
+      <p>כדאי לבדוק את החיבור לאינטרנט ולנסות שוב בעוד רגע.</p>
+    {% endif %}
+    </section>
+
+  {% elif not_found %}
+    <section class="notice">
+      <h1>לא נמצא סרט{% if query %} בשם <bdi>{{ query }}</bdi>{% endif %}</h1>
+      {% if hebrew %}
+      <p>המאגר של <bdi>OMDb</bdi> מכיר שמות באנגלית בלבד. כדאי לחפש לפי השם הלועזי של הסרט.</p>
+      {% else %}
+      <p>כדאי לבדוק את האיות או לחפש לפי חלק מהשם.</p>
+      {% endif %}
+    </section>
+
+  {% elif movie %}
+    <article class="movie">
+      {{ poster(movie) }}
+      <div class="body">
+        <h1 dir="auto">{{ movie.Title }}</h1>
+        <p class="meta">
+          {% for value in [movie.Year, movie.Runtime, movie.Rated, movie.Genre] if value %}<bdi>{{ value }}</bdi>{% endfor %}
+        </p>
+
+        {% if movie.Ratings %}
+        <ul class="ratings">
+          {% for rating in movie.Ratings %}
+          <li>
+            <strong dir="ltr">{{ rating.Value }}</strong>
+            <span dir="ltr">{{ {"Internet Movie Database": "IMDb"}.get(rating.Source, rating.Source) }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+
+        {% if movie.Plot %}<p class="plot" dir="auto">{{ movie.Plot }}</p>{% endif %}
+
+        <dl>
+          {% for label, value in [
+            ("במאי", movie.Director),
+            ("תסריט", movie.Writer),
+            ("שחקנים", movie.Actors),
+            ("יציאה לאקרנים", movie.Released),
+            ("שפה", movie.Language),
+            ("מדינה", movie.Country),
+            ("פרסים", movie.Awards),
+            ("הכנסות בארה״ב", movie.BoxOffice),
+          ] if value %}
+          <div><dt>{{ label }}</dt><dd><bdi>{{ value }}</bdi></dd></div>
+          {% endfor %}
+        </dl>
+
+        <a class="imdb" href="https://www.imdb.com/title/{{ movie.imdbID }}/" target="_blank" rel="noopener">לעמוד הסרט ב-<bdi>IMDb</bdi></a>
+      </div>
+    </article>
+
+    {% if others %}
+    <section>
+      <h2>התכוונת לסרט אחר?</h2>
+      <ul class="others">
+        {% for other in others %}
+        <li>
+          <a href="{{ url_for('movie_page', imdb_id=other.imdbID) }}">
+            {{ poster(other) }}
+            <span dir="auto">{{ other.Title }}</span>
+            <small>{{ other.Year }}</small>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+  {% else %}
+    <section class="intro">
+      <h1>איזה סרט מעניין אותך?</h1>
+      <p>מקלידים שם של סרט ומקבלים עלילה, דירוגים, שחקנים, פרסים ועוד.</p>
+    </section>
+  {% endif %}
+  </main>
+
+  <footer>הנתונים מ-<a href="https://www.omdbapi.com/" dir="ltr">OMDb API</a></footer>
+</body>
+</html>
